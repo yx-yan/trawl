@@ -119,6 +119,19 @@ INSERT INTO stages (posting_id, stage, at, note, by_trawl)
 STAGES = ("applied", "interview", "offer", "rejected", "withdrawn", "skipped")
 
 
+def storable[T](value: T) -> T:
+    """`value` without the NUL characters some careers pages contain: Postgres refuses them, in text
+    and in JSON, and one such posting would stop the whole run."""
+    match value:
+        case str():
+            return value.replace("\x00", "")  # type: ignore[return-value]
+        case dict():
+            return {storable(k): storable(v) for k, v in value.items()}  # type: ignore[return-value]
+        case list() | tuple():
+            return type(value)(storable(v) for v in value)  # type: ignore[return-value]
+    return value
+
+
 @dataclass
 class Pending:
     """A posting without a verdict yet."""
@@ -231,8 +244,8 @@ class Store:
                         last_seen = now()
                     RETURNING (xmax = 0) AS inserted
                     """,
-                    (p.source, p.external_id, p.company, p.title, p.url, p.location,
-                     p.description, p.posted_at, p.fingerprint, Jsonb(p.facts)),
+                    storable((p.source, p.external_id, p.company, p.title, p.url, p.location,
+                              p.description, p.posted_at, p.fingerprint)) + (Jsonb(storable(p.facts)),),
                 ).fetchone()
                 new += bool(row and row["inserted"])
         return new
@@ -259,7 +272,7 @@ class Store:
     def save_details(self, posting_id: int, description: str, facts: dict) -> None:
         self.conn.execute(
             "UPDATE postings SET description = %s, facts = facts || %s WHERE id = %s",
-            (description, Jsonb(facts), posting_id),
+            (storable(description), Jsonb(storable(facts)), posting_id),
         )
 
     def save_verdict(self, posting_id: int, verdict: Verdict, *, job_facts: dict | None = None,
