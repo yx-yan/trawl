@@ -131,3 +131,15 @@ def test_collect_skips_failing_board(store, board_http: httpx.Client) -> None:
 
     sources = Sources(locations=["Singapore"], boards={"lever": ["nope", "palantir"]})
     assert collect(store, sources, board_http) == 1  # the Singapore Palantir posting
+
+
+def test_reread_other_takes_only_jobs_dropped_for_their_track(store, board_http) -> None:
+    store.upsert([posting("greenhouse", "1", "Acme", "AI Engineer"),
+                  posting("greenhouse", "2", "Acme", "Senior AI Engineer")])  # dropped by its title
+    process(store, Criteria(), board_http, FakeClient(job_facts(track="other", reason="in-house")))
+    ids = [r["id"] for r in store.conn.execute(
+        "SELECT id FROM postings WHERE track = 'other' AND jsonb_array_length(reasons) = 1")]
+    assert len(ids) == 1 and store.forget_other_tracks() == len(ids)
+    wants_ai = Criteria(include_in_house_ai=True)
+    process(store, wants_ai, board_http, FakeClient(job_facts(track="ai", min_years=5)))
+    assert store.forget_other_tracks() == 0  # read again, and now dropped for another reason

@@ -20,3 +20,4 @@ excluded_employment = ["contract", "temporary", "freelance", "part time", "flexi
 excluded_levels = ["manager", "middle management", "senior management"]
 exclude_agencies = true
 excluded_ssic_prefixes = ["78"]   # SSIC 78xxx: employment agencies and labour contractors
+include_in_house_ai = false        # true: also AI/ML jobs on the employer's own products, not only FDE

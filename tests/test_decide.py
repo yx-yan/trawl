@@ -76,6 +76,13 @@ def test_job_facts_reject(job: dict, reason: str) -> None:
     assert not v.eligible and reason in v.reasons
 
 
+def test_in_house_ai_counts_only_when_asked_for() -> None:
+    job = JobFacts.model_validate(job_facts(track="ai", reason="builds the bank's own agents"))
+    no = decide("AI Engineer", {}, job, Criteria())
+    assert no.reasons == ["not FDE or a path to it: builds the bank's own agents"]
+    assert decide("AI Engineer", {}, job, Criteria(include_in_house_ai=True)).eligible
+
+
 def test_mandarin_and_two_years_are_fine() -> None:
     assert verdict(required_languages=["Mandarin"], min_years=2).eligible
 

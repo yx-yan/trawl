@@ -45,6 +45,7 @@ class Criteria:
         "manager", "middle management", "senior management"])
     excluded_ssic_prefixes: list[str] = field(default_factory=lambda: ["78"])
     exclude_agencies: bool = True
+    include_in_house_ai: bool = False  # also take AI/ML jobs on the employer's own products
 
     @classmethod
     def load(cls, path: Path) -> Criteria:
@@ -87,7 +88,7 @@ def prefilter(title: str, facts: dict, c: Criteria) -> list[str]:
 
 def decide(title: str, facts: dict, job: JobFacts, c: Criteria) -> Verdict:
     reasons = prefilter(title, facts, c)
-    if job.track == "other":
+    if job.track == "other" or (job.track == "ai" and not c.include_in_house_ai):
         reasons.append(f"not FDE or a path to it: {job.reason}")
     if job.seniority in ("mid", "senior") and job.min_years is None:
         reasons.append(f"{job.seniority}-level")

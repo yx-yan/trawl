@@ -2,7 +2,7 @@
 
 Each case in cases.json is a snapshot of a real posting (descriptions change and postings close),
 the facts a careful reader gets from it, and whether it should get through for CANDIDATE below.
-This calls the model, so it costs money (about 15 calls).
+This calls the model, so it costs money (about 20 calls).
 
     python evals/run_evals.py            # all cases
     python evals/run_evals.py Palantir   # cases whose company or title contains this
@@ -22,7 +22,7 @@ from trawl.extract import extract_with_retry, new_client
 
 HERE = Path(__file__).parent
 # The expected verdicts in cases.json are for this test candidate
-CANDIDATE = Criteria(graduation="2027-06", needs_sponsorship=True)
+CANDIDATE = Criteria(graduation="2027-06", needs_sponsorship=True, include_in_house_ai=True)
 
 
 def check(case: dict, client: object) -> dict:

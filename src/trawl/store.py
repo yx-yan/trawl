@@ -520,6 +520,14 @@ class Store:
         self.conn.execute("UPDATE postings SET job_facts = NULL, llm_usage = NULL, track = NULL, "
                           "decided_at = NULL, eligible = NULL")
 
+    def forget_other_tracks(self) -> int:
+        """Have the model read again the postings dropped only for being no FDE job or path to one
+        (after the tracks change); returns how many. They can then be sent as new."""
+        return self.conn.execute(
+            "UPDATE postings SET job_facts = NULL, llm_usage = NULL, track = NULL, decided_at = NULL, "
+            "eligible = NULL, digested_at = NULL "
+            "WHERE NOT eligible AND track = 'other' AND jsonb_array_length(reasons) = 1").rowcount
+
     def forget_rule_verdicts(self) -> None:
         """Drop verdicts made by rules alone, so changed criteria can let those postings through."""
         self.conn.execute("UPDATE postings SET decided_at = NULL WHERE job_facts IS NULL")

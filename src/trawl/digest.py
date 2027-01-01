@@ -10,7 +10,7 @@ from .store import Application, Batch, Row
 
 TELEGRAM_LIMIT = 4096
 PER_COMPANY = 3  # a large employer can open dozens at once; its best few say enough
-HEADINGS = {"fde": "FDE roles", "path": "Paths into FDE"}
+HEADINGS = {"fde": "FDE roles", "path": "Paths into FDE", "ai": "In-house AI"}
 
 
 def render(batch: Batch) -> str:

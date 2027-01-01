@@ -162,6 +162,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="re-apply criteria.toml to every posting first (no model calls for those)")
     p.add_argument("--reread", action="store_true",
                    help="have the model read every posting again (after changing extract.py)")
+    p.add_argument("--reread-other", action="store_true",
+                   help="read again only those dropped as neither FDE nor a path to it")
     d = sub.add_parser("digest", help="send new eligible jobs to Telegram")
     d.add_argument("--dry-run", action="store_true", help="print, and don't mark anything as sent")
     t = sub.add_parser("tailor", help="tailor the résumé to jobs: the best new fits, or the ids given")
@@ -230,6 +232,8 @@ def main(argv: list[str] | None = None) -> None:
         if args.command in ("process", "run"):
             if getattr(args, "reread", False):
                 store.forget_job_facts()
+            elif getattr(args, "reread_other", False):
+                print(f"reading {store.forget_other_tracks()} postings again")
             elif getattr(args, "redecide", False):
                 print(f"re-decided {redecide(store, criteria)} postings")
             resume = None
