@@ -31,10 +31,14 @@ JOB_PAGE = re.compile(r"responsibilit|requirements|qualifications|what you.ll (d
 ELSEWHERE = ("linkedin.com", "indeed.com", "jobstreet.com", "glints.com", "bossjob.sg", "glassdoor.com",
              "mycareersfuture.gov.sg", "ycombinator.com", "facebook.com", "instagram.com")
 HEADING = re.compile(r"<(h[1-6]|summary|button|strong)\b[^>]*>(.{5,300}?)</\1>", re.I | re.S)
+# A section of a page needs more than an "apply" button: programmes and events have those too
+JOB_SECTION = re.compile(r"responsibilit|requirements|qualifications|what you.ll (do|be doing)|you will\b|"
+                         r"experience (in|with)\b", re.I)
 MAX_JOBS = 200
 MIN_SECTION, MAX_SECTION = 200, 8000
 MIN_TEXT = 300
 JOB_PATH = re.compile(r"career|job|position|vacanc|opening|opportunit", re.I)
+ACRONYMS = re.compile(r"\b(ai|ml|qa|it|ui|ux|hr|iot|llm|sre|api|aws|sap|erp)\b", re.I)
 MAX_REDIRECTS = 5
 
 
@@ -167,7 +171,8 @@ def job_title(url: str, text: str) -> str:
         return title
     folder, _, slug = urlsplit(url).path.rstrip("/").rpartition("/")
     words = re.sub(r"\.\w+$", "", unquote(slug)).replace("-", " ").replace("_", " ")
-    return title_of(words.capitalize()) if JOB_PATH.search(folder) else ""
+    words = ACRONYMS.sub(lambda m: m[0].upper(), words.title())
+    return title_of(words) if JOB_PATH.search(folder) else ""
 
 
 def elsewhere(url: str) -> bool:
@@ -185,7 +190,7 @@ def _sections(page: str) -> list[tuple[str, str]]:
     for i, (_, end, title) in enumerate(heads):
         stop = heads[i + 1][0] if i + 1 < len(heads) else end + 3 * MAX_SECTION
         text = html_to_text(body[end:stop])[:MAX_SECTION]
-        if len(text) >= MIN_SECTION and JOB_PAGE.search(text):
+        if len(text) >= MIN_SECTION and JOB_SECTION.search(text):
             out.append((title, text))
     return out
 

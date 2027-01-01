@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 import httpx
 
 from .store import Application, Batch, Row
 
 TELEGRAM_LIMIT = 4096
+PER_COMPANY = 3  # a large employer can open dozens at once; its best few say enough
 HEADINGS = {"fde": "FDE roles", "path": "Paths into FDE"}
 
 
@@ -19,7 +22,13 @@ def render(batch: Batch) -> str:
         if not group:
             continue
         lines += ["", f"{heading} ({len(group)})"]
-        lines += [_entry(r) for r in group]
+        shown: Counter[str] = Counter()
+        for r in group:
+            shown[r.company] += 1
+            if shown[r.company] <= PER_COMPANY:
+                lines.append(_entry(r))
+        lines += [f"  … and {n - PER_COMPANY} more at {company}"
+                  for company, n in shown.items() if n > PER_COMPANY]
     if batch.resurfaced:
         lines += ["", f"Better fits since your résumé changed ({len(batch.resurfaced)})"]
         lines += [_entry(r) for r in sorted(batch.resurfaced, key=lambda r: -r.score)]

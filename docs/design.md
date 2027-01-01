@@ -337,4 +337,5 @@ On the first run, 162 companies gave 77 places to read and 86 to look at by hand
 companies with no website on MyCareersFuture. TikTok, ByteDance and Amazon have their own connectors,
 since their sites are drawn with JavaScript but read public JSON.
 
-`trawl openings` prints the open jobs that fit, at most three a company, as JSON for a desktop widget.
+`trawl openings` prints the open jobs that fit, at most three an employer, as JSON for a desktop
+widget, with the employer's own limit on applications where the posting states one.

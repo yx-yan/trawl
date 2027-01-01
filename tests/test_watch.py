@@ -49,9 +49,14 @@ def test_jobs_from_links() -> None:
         <a href="/careers/7"><h3>Software Engineer</h3><p>Singapore</p></a>
         <a href="https://www.linkedin.com/jobs/view/1">AI Engineer</a>"""
     jobs = site.parse(page, "https://acme.sg/careers")
-    assert {(j.title, j.url) for j in jobs} >= {("Data engineer", "https://acme.sg/careers/data-engineer"),
+    assert {(j.title, j.url) for j in jobs} >= {("Data Engineer", "https://acme.sg/careers/data-engineer"),
                                                 ("Software Engineer", "https://acme.sg/careers/7")}
     assert not [j for j in jobs if "linkedin" in j.url]
+
+
+def test_a_title_from_the_address() -> None:
+    assert site.job_title("https://a.sg/careers/junior-qa-engineer/", "Read more") == "Junior QA Engineer"
+    assert site.job_title("https://a.sg/blog/life-as-an-engineer", "Read more") == ""
 
 
 def test_jobs_written_on_the_page() -> None:
@@ -232,6 +237,11 @@ def test_mycareersfuture_jobs_are_never_shown(store) -> None:  # noqa: ANN001
     assert [r.source for r in store.undigested().rows] == ["site"]  # its official copy is news
 
 
+def test_limit_on_applications() -> None:
+    assert openings_module.limit("Candidates can apply to a maximum of two positions and will be") == 2
+    assert openings_module.limit("You will apply a maximum of two frameworks") is None
+
+
 def test_openings(store) -> None:  # noqa: ANN001
     for i in range(4):
         add(store, "site", f"a{i}", "Acme", f"AI Engineer {i}", 90 - i)
@@ -239,11 +249,14 @@ def test_openings(store) -> None:  # noqa: ANN001
     add(store, "lever", "low", "Low", "FDE", 40)
     applied = add(store, "lever", "done", "Done", "FDE", 95)
     store.conn.execute("INSERT INTO stages (posting_id, stage) VALUES (%s, 'applied')", (applied,))
+    for i, company in enumerate(["TikTok", "ByteDance"] * 2):  # one employer, and its best three
+        add(store, "bytedance", f"t{i}", company, f"AI Engineer {i}", 64 - i)
     client = FakeClient({"intro": "builds robots"})
     got = openings_module.openings(store, 60, lambda: client, "English", per_company=3)
     assert [(o["company"], o["score"]) for o in got] == [
-        ("Acme", 90), ("Acme", 89), ("Acme", 88), ("Bolt", 65)]
+        ("Acme", 90), ("Acme", 89), ("Acme", 88), ("Bolt", 65),
+        ("TikTok", 64), ("ByteDance", 63), ("TikTok", 62)]
     assert got[0]["intro"] == "builds robots" and got[0]["gaps"] == ["rag"]
-    assert len(client.requests) == 2  # one a company, and kept
+    assert len(client.requests) == 4  # one a company, and kept
     openings_module.openings(store, 60, lambda: client, "English")
-    assert len(client.requests) == 2
+    assert len(client.requests) == 4

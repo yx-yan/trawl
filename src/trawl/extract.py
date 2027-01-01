@@ -67,6 +67,12 @@ class JobFacts(BaseModel):
         "Who or when it hires, if stated, e.g. '2027 graduates', 'start May 2027', 'summer intern'."))
     reason: str = Field(description="One short sentence on why this track.")
 
+    @field_validator("seniority", mode="before")
+    @classmethod
+    def _unknown_is_entry(cls, v: object) -> object:
+        """A posting that gives no level sets no bar; its years, if any, are judged on their own."""
+        return "entry" if v in ("unknown", "unspecified", None) else v
+
     @field_validator("intake", "graduation_from", "graduation_to", mode="before")
     @classmethod
     def _missing_is_none(cls, v: object) -> object:
@@ -142,6 +148,7 @@ def call_tool(client: Client, system: str, tool: dict, content: str, *,
 
 def extract(client: Client, *, company: str, title: str, location: str,
             description: str) -> tuple[JobFacts, Usage]:
+    location = location or "not listed; the country named beside the job in the text is where it is based"
     posting = (f"Company: {company}\nTitle: {title}\nLocation: {location}\n\n"
                f"{description[:MAX_DESCRIPTION]}")
     answer, usage = call_tool(client, SYSTEM, TOOL, f"<posting>\n{posting}\n</posting>")

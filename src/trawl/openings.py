@@ -6,6 +6,7 @@ company gets one line on what it does, written once by the model from the postin
 
 from __future__ import annotations
 
+import re
 import sys
 from collections import Counter
 from collections.abc import Callable
@@ -13,6 +14,18 @@ from collections.abc import Callable
 from .extract import MAX_DESCRIPTION, Client, call_tool, with_retry
 from .models import normalize_company
 from .store import Store
+
+# "Candidates can apply to a maximum of two positions": spending one on a poor fit costs a better one
+LIMIT = re.compile(r"apply (?:to|for) (?:a maximum of|up to|at most) (one|two|three|four|five|\d) "
+                   r"(?:positions|jobs|roles)", re.I)
+NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+
+
+def limit(description: str) -> int | None:
+    """How many of its jobs the employer lets one person apply to, if it says."""
+    m = LIMIT.search(description)
+    return (NUMBERS.get(m[1].lower()) or int(m[1])) if m else None
+
 
 SYSTEM = (
     "You say what a company does, from one of its job postings, by calling record_company. Use only what "
@@ -41,7 +54,8 @@ def openings(store: Store, min_score: int, new_client: Callable[[], Client], lan
     taken: Counter[str] = Counter()
     rows = []
     for r in store.openings(min_score):
-        taken[key := normalize_company(r["company"])] += 1
+        # TikTok and ByteDance count as one employer, as their own limit on applications does
+        taken[key := "bytedance" if r["source"] == "bytedance" else normalize_company(r["company"])] += 1
         if taken[key] <= per_company:
             rows.append(r)
     keys = {r["id"]: normalize_company(r["company"]) for r in rows}
@@ -63,6 +77,7 @@ def openings(store: Store, min_score: int, new_client: Callable[[], Client], lan
         out.append({
             "id": r["id"], "company": r["company"], "title": r["title"], "url": r["url"],
             "source": r["source"], "location": r["location"], "score": r["score"], "gaps": r["gaps"] or [],
+            "limit": limit(r["description"]),
             "internship": "internship" in r["flags"], "flags": [f for f in r["flags"] if f != "internship"],
             "salary_min": facts.get("salary_min"), "salary_max": facts.get("salary_max"),
             "first_seen": r["first_seen"].date().isoformat(),

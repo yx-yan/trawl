@@ -263,7 +263,8 @@ def collect(store: Store, sources: Sources, http: httpx.Client, listed: list[Tar
             print(f"  watch/{c['name']}: {c['kind']}: failed: {postings}", file=sys.stderr)
             continue
         # a careers page seldom says where a job is; the model reads that in the job itself
-        kept = [replace(p, company=c["name"]) for p in postings
+        # Workable names the employer itself, which can be a sister company
+        kept = [p if c["kind"] == "workable" else replace(p, company=c["name"]) for p in postings
                 if sources.wants(p.location) or (c["kind"] == "site" and not p.location)]
         jobs += len(kept)
         new += store.upsert(kept)
