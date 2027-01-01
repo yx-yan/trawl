@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--again", action="store_true", help="tailor again even if this résumé was already done")
     g = sub.add_parser("gaps", help="skills eligible jobs ask for that the résumé doesn't show")
     g.add_argument("--send", action="store_true", help="send to Telegram instead of printing")
-    o = sub.add_parser("openings", help="open jobs that fit, on employers' own sites, as JSON")
+    o = sub.add_parser("openings", help="open jobs that fit and where to apply, as JSON")
     o.add_argument("--min-score", type=int, default=60)
     wa = sub.add_parser("watch", help="read watched companies' own careers sites for jobs")
     wa.add_argument("--report", action="store_true", help="show where each company's jobs are read instead")
@@ -212,7 +212,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "openings":
         from .openings import openings
 
-        print(json.dumps(openings(store, args.min_score, new_client, settings.language), ensure_ascii=False))
+        print(json.dumps(openings(store, args.min_score, new_client, settings.language,
+                                  listed=watch.load_list(settings.watch_path)), ensure_ascii=False))
         return
     if args.command == "watch" and args.report:
         print(watch.report(store, watch.load_list(settings.watch_path)))

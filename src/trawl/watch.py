@@ -95,14 +95,21 @@ def load_list(path: Path) -> list[Target]:
             if not site.elsewhere(r["careers_url"]) or "ycombinator" in r["careers_url"]]
 
 
+def covering(listed: dict[str, Target], key: str) -> Target | None:
+    """The listed company that is, or owns, the one with this key: "micron" covers "micron semiconductor
+    asia operations"."""
+    owners = (t for k, t in listed.items() if len(k) >= 5 and key.startswith(f"{k} "))
+    return listed.get(key) or next(owners, None)
+
+
 def targets(listed: list[Target], hiring: list[dict]) -> list[Target]:
     """Each company once; one that is in both keeps the person's name and link, and the job. A listed
     company covers its subsidiaries: "Micron" is also "Micron Semiconductor Asia Operations"."""
     out: dict[str, Target] = {t.key: t for t in listed if t.key}
-    parents = [k for k in out if len(k) >= 5]
+    named = dict(out)
     for h in hiring:
         t = Target(display_name(h["company"]), "", h["external_id"], h["title"])
-        if known := out.get(next((k for k in parents if t.key.startswith(f"{k} ")), t.key)):
+        if known := covering(named, t.key) or out.get(t.key):
             known.external_id, known.title = known.external_id or t.external_id, known.title or t.title
         elif t.key:
             out[t.key] = t
