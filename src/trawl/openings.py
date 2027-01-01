@@ -1,7 +1,10 @@
 """The jobs worth applying to now, as JSON for another program to show (a desktop widget, say).
 
-Only jobs open on the employer's own site, scoring at least `min_score`, with no stage recorded. Each
-company gets one line on what it does, written once by the model from the posting and kept.
+Only jobs scoring at least `min_score`, with no stage recorded. Jobs on the employer's own site link to
+the job. Smaller employers often advertise only on MyCareersFuture, which takes applications from
+citizens and permanent residents alone; those jobs link to where else to ask (`entry`): the employer's
+careers page, its website, or a web search. Each company gets one line on what it does, written once by
+the model from the posting and kept.
 """
 
 from __future__ import annotations
@@ -14,6 +17,8 @@ from collections.abc import Callable
 from .extract import MAX_DESCRIPTION, Client, call_tool, with_retry
 from .models import normalize_company
 from .store import Store
+from .watch import OWN, Target, covering
+from .where import search_leads
 
 # "Candidates can apply to a maximum of two positions": spending one on a poor fit costs a better one
 LIMIT = re.compile(r"apply (?:to|for) (?:a maximum of|up to|at most) (one|two|three|four|five|\d) "
@@ -48,18 +53,33 @@ def introduce(client: Client, language: str, company: str, description: str) -> 
     return str(answer.get("intro") or "").strip()[:80]
 
 
+def entry(job: dict, company: dict, listed: dict[str, Target]) -> tuple[str, str]:
+    """(kind, link) for a job advertised where the candidate can't apply: careers, website or search."""
+    if known := covering(listed, normalize_company(job["company"])):
+        return "careers", known.careers_url
+    if company.get("kind") == "site" and company["board"]:
+        home = company["board"].rstrip("/") == company["website"].rstrip("/")
+        return "website" if home else "careers", company["board"]
+    if company["website"]:
+        return "website", company["website"]
+    return "search", search_leads(job["company"], job["title"])[-1].url
+
+
 def openings(store: Store, min_score: int, new_client: Callable[[], Client], language: str, *,
-             per_company: int = 3) -> list[dict]:
+             per_company: int = 3, listed: list[Target] | None = None) -> list[dict]:
     """Best first; at most `per_company` from one company, as applying to many at once helps nobody."""
     taken: Counter[str] = Counter()
     rows = []
-    for r in store.openings(min_score):
+    adverts = [r for r in store.openings(min_score, adverts=True)
+               if normalize_company(r["company"]).split()[:1] not in [[name] for name in OWN]]  # read in full
+    for r in sorted(store.openings(min_score) + adverts, key=lambda r: -r["score"]):
         # TikTok and ByteDance count as one employer, as their own limit on applications does
         taken[key := "bytedance" if r["source"] == "bytedance" else normalize_company(r["company"])] += 1
         if taken[key] <= per_company:
             rows.append(r)
     keys = {r["id"]: normalize_company(r["company"]) for r in rows}
     known = {c["key"]: c for c in store.companies(list(keys.values()))}
+    named = {t.key: t for t in listed or [] if t.key}
     client = None
     out = []
     for r in rows:
@@ -74,8 +94,9 @@ def openings(store: Store, min_score: int, new_client: Callable[[], Client], lan
             if company["intro"]:
                 store.save_intro(key, r["company"], company["intro"])
         facts = r["facts"]
+        kind, url = entry(r, company, named) if r["source"] == "mcf" else ("job", r["url"])
         out.append({
-            "id": r["id"], "company": r["company"], "title": r["title"], "url": r["url"],
+            "id": r["id"], "company": r["company"], "title": r["title"], "url": url, "entry": kind,
             "source": r["source"], "location": r["location"], "score": r["score"], "gaps": r["gaps"] or [],
             "limit": limit(r["description"]),
             "internship": "internship" in r["flags"], "flags": [f for f in r["flags"] if f != "internship"],

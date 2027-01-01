@@ -237,6 +237,25 @@ def test_mycareersfuture_jobs_are_never_shown(store) -> None:  # noqa: ANN001
     assert [r.source for r in store.undigested().rows] == ["site"]  # its official copy is news
 
 
+def test_openings_link_adverts_to_the_employer(store) -> None:  # noqa: ANN001
+    for i, company in enumerate(["ACME PTE. LTD.", "ROBOT WORKS PTE. LTD.", "CORE PTE. LTD.",
+                                 "TIKTOK PTE. LTD."]):
+        add(store, "mcf", f"m{i}", company, "AI Engineer", 90 - i)
+    add(store, "mcf", "twin", "Echo", "AI Engineer", 70)
+    add(store, "site", "twin", "Echo Pte Ltd", "AI Engineer", 70)  # its own copy is the one to show
+    store.save_company("core", "Core", watch.Place(kind="site", key="https://core.sg/jobs", website="https://core.sg"))
+    got = openings_module.openings(store, 60, lambda: FakeClient({"intro": "x"}), "English",
+                                   listed=[watch.Target("Robot", "https://bolt.sg/careers"),
+                                           watch.Target("Robot Works", "https://robotics.bolt.sg/careers")])
+    links = {o["company"]: (o["entry"], o["url"]) for o in got}
+    assert links["ACME PTE. LTD."][0] == "search" and "google.com/search?q=acme" in links["ACME PTE. LTD."][1]
+    assert links["ROBOT WORKS PTE. LTD."] == ("careers", "https://robotics.bolt.sg/careers")
+    assert links["CORE PTE. LTD."] == ("careers", "https://core.sg/jobs")
+    assert [o["entry"] for o in got if "Echo" in o["company"]] == ["job"]
+    assert not any("TIKTOK" in c for c in links)  # its own site is read in full
+    assert not any("mycareersfuture" in url for _, url in links.values())
+
+
 def test_limit_on_applications() -> None:
     assert openings_module.limit("Candidates can apply to a maximum of two positions and will be") == 2
     assert openings_module.limit("You will apply a maximum of two frameworks") is None

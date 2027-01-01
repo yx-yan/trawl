@@ -468,20 +468,24 @@ class Store:
             """INSERT INTO companies (key, name, intro, resolved_at) VALUES (%s, %s, %s, 'epoch')
                ON CONFLICT (key) DO UPDATE SET intro = EXCLUDED.intro""", (key, name, intro))
 
-    def openings(self, min_score: int) -> list[dict]:
-        """Open jobs that fit, on the employer's own site, with nothing recorded for them yet."""
+    def openings(self, min_score: int, *, adverts: bool = False) -> list[dict]:
+        """Open jobs that fit, on the employer's own site, with nothing recorded for them yet. With
+        `adverts`, instead those seen only on MyCareersFuture, where the candidate can't apply."""
         return self.conn.execute(
             """SELECT * FROM (
                    SELECT DISTINCT ON (p.fingerprint) p.id, p.source, p.company, p.title, p.url, p.location,
                           p.description, p.flags, p.facts, (p.match->>'score')::int AS score,
                           p.match->'gaps' AS gaps, p.first_seen
                    FROM postings p
-                   WHERE p.eligible AND p.source <> 'mcf' AND p.last_seen > now() - interval '3 days'
+                   WHERE p.eligible AND (p.source = 'mcf') = %s AND p.last_seen > now() - interval '3 days'
                      AND (p.match->>'score')::int >= %s
+                     AND (p.source <> 'mcf' OR NOT EXISTS (
+                         SELECT 1 FROM postings o WHERE o.fingerprint = p.fingerprint AND o.source <> 'mcf'
+                             AND o.last_seen > now() - interval '3 days'))
                      AND NOT EXISTS (SELECT 1 FROM stages s JOIN postings o ON o.id = s.posting_id
                                      WHERE o.fingerprint = p.fingerprint)
                    ORDER BY p.fingerprint, p.first_seen
-               ) t ORDER BY score DESC, id""", (min_score,)).fetchall()
+               ) t ORDER BY score DESC, id""", (adverts, min_score)).fetchall()
 
     def remove_stage(self, stage_id: int) -> bool:
         """Undo a stage the person recorded; one trawl recorded for a submission it made stays."""
