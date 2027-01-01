@@ -20,16 +20,20 @@ MAX_DESCRIPTION = 12_000  # characters; the requirements are near the top, and l
 
 
 class JobFacts(BaseModel):
-    track: Literal["fde", "path", "other"] = Field(description=(
+    track: Literal["fde", "path", "ai", "other"] = Field(description=(
         "fde: the job is building and deploying software for or with external customers: forward "
         "deployed, applied AI, deployment, solutions or customer engineering where you write code "
-        "with customers. An in-house AI or ML engineering job is not fde. path: a technical role "
+        "with customers. An in-house AI or ML job is not fde. path: a technical role "
         "a new graduate could grow from into fde (software, AI/ML, data, solutions, implementation "
-        "or integration engineering, technical graduate programmes). other: everything else, "
-        "including roles that are mainly sales, IT support, research science, hardware or "
-        "non-technical."))
+        "or integration engineering, technical graduate programmes). ai: hands-on AI, ML or data "
+        "science work for the employer's own products or operations, such as building LLM "
+        "applications or agents, or training, evaluating and deploying models. At a consultancy or "
+        "integrator that builds for clients, such a job is fde or path, never ai. other: everything else, "
+        "including roles that are mainly sales, marketing, IT support, data labelling, academic "
+        "research, hardware or non-technical, even at an AI company."))
     seniority: Literal["intern", "entry", "mid", "senior"] = Field(description=(
-        "intern: internship or attachment. entry: new graduate or up to 2 years. "
+        "intern: internship or attachment. entry: new graduate or up to 2 years, and also any "
+        "posting that states neither years nor a level; don't infer one from the skills listed. "
         "mid: about 2-5 years. senior: more, or leads others."))
     min_years: int | None = Field(description=(
         "Minimum years of work experience the posting requires; null if it doesn't say. "
