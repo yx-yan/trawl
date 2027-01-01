@@ -2,7 +2,8 @@
 
 A job's status is the latest stage recorded for it (applied, interview, offer, rejected, withdrawn,
 skipped), else "prepared" when a tailored application exists, else "new". The same job posted on two
-boards shows once, as the digest does: the copy with a stage, else the company's own board.
+boards shows once, as the digest does. MyCareersFuture's jobs show only with a stage recorded: they
+take citizens and PRs only, and serve to find companies to watch (watch.py).
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ LEFT JOIN LATERAL (SELECT status, created_at FROM applications WHERE posting_id 
                    ORDER BY created_at DESC LIMIT 1) a ON true
 LEFT JOIN LATERAL (SELECT stage, at FROM stages WHERE posting_id = p.id
                    ORDER BY at DESC, id DESC LIMIT 1) st ON true
-WHERE p.eligible OR st.stage IS NOT NULL
+WHERE (p.eligible AND p.source <> 'mcf') OR st.stage IS NOT NULL
 ORDER BY p.fingerprint, (st.stage IS NULL), (a.status IS NULL), (p.source = 'mcf'), p.first_seen
 """
 

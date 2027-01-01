@@ -4,7 +4,7 @@
 #   TRAWL_DEPLOY_HOST=user@1.2.3.4 deploy/deploy.sh        # pull, start the db, install the timer
 #   TRAWL_DEPLOY_HOST=user@1.2.3.4 deploy/deploy.sh run    # run collect + digest now
 #   TRAWL_DEPLOY_HOST=user@1.2.3.4 deploy/deploy.sh logs   # recent runs
-#   TRAWL_DEPLOY_HOST=user@1.2.3.4 deploy/deploy.sh profile  # copy résumé, bank, criteria to ~/.trawl
+#   TRAWL_DEPLOY_HOST=user@1.2.3.4 deploy/deploy.sh profile  # copy résumé, bank, criteria, watch list to ~/.trawl
 #   TRAWL_DEPLOY_HOST=user@1.2.3.4 deploy/deploy.sh tunnel   # the server's db on localhost:5433, for trawl apply
 #
 # Personal files stay out of this public repo. `profile` copies ~/.trawl/criteria.toml, and from
@@ -43,6 +43,10 @@ profile)
     git -C "$repo" archive origin/main resume-en.cls fontawesome.sty fonts \
         | on 'rm -rf ~/.trawl/resume-class && mkdir -p ~/.trawl/resume-class && tar -x -C ~/.trawl/resume-class'
     [ "$host" = local ] || ssh "$host" 'umask 077 && cat > ~/.trawl/criteria.toml' < ~/.trawl/criteria.toml
+    if [ "$host" != local ] && [ -f ~/.trawl/watch.csv ]; then
+        ssh "$host" 'umask 077 && cat > ~/.trawl/watch.csv' < ~/.trawl/watch.csv
+        echo "copied the watch list"
+    fi
     echo "copied résumé, bank, class and criteria from origin/main ($(git -C "$repo" rev-parse --short origin/main))"
     # The encrypted profile goes to ~/.trawl, its key to the server's .env: never side by side
     if [ "$host" != local ] && [ -f ~/.trawl/profile.enc ]; then

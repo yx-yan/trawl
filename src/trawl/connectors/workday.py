@@ -11,6 +11,8 @@ Workday account with each employer, so trawl doesn't fill these forms.
 from __future__ import annotations
 
 import re
+import threading
+import time
 from datetime import datetime, timedelta
 
 import httpx
@@ -22,6 +24,29 @@ PAGE = 20  # the most Workday returns per page
 MAX = 400
 # Without it Workday answers some networks (a cloud server's) with 429 Too Many Requests
 JSON = {"Accept": "application/json"}
+
+# It also limits how often a cloud server may ask, across all its employers, so requests go one at
+# a time and one that is refused waits before asking again. Once a run has waited MAX_WAIT seconds in
+# all, it asks Workday nothing more: what is left is tried again the next day.
+WAITS = (10, 20, 30)
+MAX_WAIT = 300
+_one_at_a_time = threading.Lock()
+_waited = 0
+
+
+def _send(http: httpx.Client, method: str, url: str, **kwargs: object) -> dict:
+    global _waited
+    with _one_at_a_time:
+        for wait in (*WAITS, None):
+            if _waited >= MAX_WAIT:
+                raise httpx.HTTPError("Workday is refusing requests; left for the next run")
+            resp = http.request(method, url, headers=JSON, **kwargs)
+            if resp.status_code != 429 or wait is None:
+                break
+            time.sleep(wait)
+            _waited += wait
+    resp.raise_for_status()
+    return resp.json()
 
 
 def _site(key: str) -> tuple[str, str]:
@@ -61,10 +86,8 @@ def fetch(http: httpx.Client, key: str) -> list[Posting]:
     postings: list[Posting] = []
     total = None
     for offset in range(0, MAX, PAGE):
-        resp = http.post(f"{api}/jobs", headers=JSON, json={"appliedFacets": {}, "limit": PAGE,
-                                                            "offset": offset, "searchText": "Singapore"})
-        resp.raise_for_status()
-        data = resp.json()
+        data = _send(http, "POST", f"{api}/jobs", json={"appliedFacets": {}, "limit": PAGE,
+                                                        "offset": offset, "searchText": "Singapore"})
         total = data.get("total") if total is None else total
         jobs = data.get("jobPostings") or []
         for job in jobs:
@@ -89,8 +112,6 @@ def fetch(http: httpx.Client, key: str) -> list[Posting]:
 def describe(http: httpx.Client, external_id: str, facts: dict) -> tuple[str, dict]:
     """The posting's description, and its time type (Workday's "Full time" / "Part time")."""
     _, api = _site(facts["board"])
-    resp = http.get(f"{api}{external_id}", headers=JSON)
-    resp.raise_for_status()
-    info = resp.json().get("jobPostingInfo") or {}
+    info = _send(http, "GET", f"{api}{external_id}").get("jobPostingInfo") or {}
     extra = {"employment_types": [info["timeType"]]} if info.get("timeType") else {}
     return html_to_text(info.get("jobDescription") or ""), extra

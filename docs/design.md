@@ -290,8 +290,8 @@ as empty until filled.
 
 MyCareersFuture takes applications only from Singapore citizens and permanent residents, yet most of
 the eligible jobs trawl finds are there: employers must advertise a job on it (under the Fair
-Consideration Framework) before hiring for it on an Employment Pass or S Pass. So it stays a source
-of jobs, and `where.py` looks for the same job somewhere a foreign candidate can apply, cheapest
+Consideration Framework) before hiring for it on an Employment Pass or S Pass. Its own jobs are never
+shown (section 16); for one of them, `where.py` looks for the same job somewhere a foreign candidate can apply, cheapest
 first:
 
 - **The same job on another board trawl collects** (same fingerprint). A second copy on
@@ -308,3 +308,33 @@ Leads are kept with the posting (`leads`, `leads_at`); `trawl where` looks up th
 MyCareersFuture jobs without them, and the desktop app looks one up on demand. On the first run, 17
 of 51 jobs had more than a search, among them a careers page for every large employer, and one
 company board trawl didn't collect yet.
+
+## 16. Watching companies, not MyCareersFuture
+
+Showing MyCareersFuture's jobs with leads to follow (section 15) still left the person to find out,
+job by job, whether a foreigner could apply at all. So its postings no longer appear in the digest,
+the app or `trawl openings`. They are still collected and judged, because they answer a different
+question: which companies are hiring for suitable work right now. `watch.py` takes those companies,
+adds the person's own list (`~/.trawl/watch.csv`, never in the repo), and reads each one's own site
+every run.
+
+- **Finding where the jobs are.** From the company's website (MyCareersFuture's record of it, or the
+  listed link) trawl opens at most five pages and looks for a link to a board it can read. Next best
+  is the page with the most job-like links. A board guessed from the name counts only with the
+  advertised job on it. The answer is kept two weeks, or three days when nothing was readable.
+- **Careers pages without a board** (`connectors/site.py`): schema.org JobPosting data, links whose
+  text or address reads like a job title, and headings with a job description under them. This
+  over-collects on purpose: the title rules, then a check that the page is a job at all, then the
+  model decide, as for any posting.
+- **Not guessing.** A page drawn with JavaScript shows no jobs to trawl. `trawl watch --report`
+  lists those companies for a person to look at, rather than reporting "no openings".
+- **Workday** refuses a cloud server that asks often, across all its employers. Requests go one at a
+  time and wait when refused, up to five minutes a run; the rest is left for the next day.
+- **Only public addresses** are opened, checked at every redirect: the URLs come from other people's
+  pages.
+
+On the first run, 162 companies gave 77 places to read and 86 to look at by hand, most of them
+companies with no website on MyCareersFuture. TikTok, ByteDance and Amazon have their own connectors,
+since their sites are drawn with JavaScript but read public JSON.
+
+`trawl openings` prints the open jobs that fit, at most three a company, as JSON for a desktop widget.

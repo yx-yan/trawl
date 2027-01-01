@@ -118,5 +118,7 @@ def test_find_keeps_the_leads_and_the_app_shows_them(store, boards: dict,  # noq
     assert [lead["kind"] for lead in leads] == ["careers", "website", "search", "search"]
     job = client.get(f"/api/jobs/{pid}").json()
     assert job["leads"] == leads and job["leads_at"]
+    assert client.get("/api/jobs").json() == []  # MyCareersFuture's own copy, until it has a stage
+    client.post(f"/api/jobs/{pid}/stages", json={"stage": "applied", "note": ""})
     assert client.get("/api/jobs").json()[0]["has_leads"] is True
     assert store.without_leads() == []

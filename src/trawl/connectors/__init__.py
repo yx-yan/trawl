@@ -13,7 +13,7 @@ from collections.abc import Callable
 import httpx
 
 from ..models import Posting
-from . import ashby, greenhouse, lever, mcf, smartrecruiters, workday
+from . import amazon, ashby, bytedance, greenhouse, lever, mcf, site, smartrecruiters, workable, workday
 
 Fetch = Callable[[httpx.Client, str], list[Posting]]
 Describe = Callable[[httpx.Client, str, dict], tuple[str, dict]]
@@ -23,12 +23,17 @@ CONNECTORS: dict[str, Fetch] = {
     "lever": lever.fetch,
     "ashby": ashby.fetch,
     "workday": workday.fetch,
+    "workable": workable.fetch,
+    "bytedance": bytedance.fetch,
+    "amazon": amazon.fetch,
     "smartrecruiters": smartrecruiters.fetch,
     "mcf": mcf.fetch,
+    "site": site.fetch,  # a careers page by URL; watch.py finds them
 }
 
 DESCRIBE: dict[str, Describe] = {
     "mcf": lambda http, external_id, _facts: mcf.describe(http, external_id),
     "workday": workday.describe,
     "smartrecruiters": smartrecruiters.describe,
+    "site": site.describe,
 }

@@ -8,3 +8,5 @@ Type=oneshot
 User=USER
 WorkingDirectory=/home/USER/trawl
 ExecStart=/usr/bin/docker compose run --rm --build trawl run
+# Open jobs that fit, for other programs to read (a desktop widget, say); replaced only when complete
+ExecStartPost=/bin/sh -c 'umask 077; docker compose run --rm -T trawl openings > ~/.trawl/openings.new && mv ~/.trawl/openings.new ~/.trawl/openings.json'

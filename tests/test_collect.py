@@ -44,7 +44,8 @@ def test_mcf(board_http: httpx.Client) -> None:
 
 
 def test_every_connector_registered() -> None:
-    assert set(CONNECTORS) == {"greenhouse", "lever", "ashby", "workday", "smartrecruiters", "mcf"}
+    assert set(CONNECTORS) == {"greenhouse", "lever", "ashby", "workday", "smartrecruiters", "mcf", "site",
+                               "workable", "bytedance", "amazon"}
     from trawl.config import REPO_SOURCES, Sources
 
     assert set(Sources.load(REPO_SOURCES).boards) <= set(CONNECTORS)  # every board in sources.toml
