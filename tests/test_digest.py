@@ -29,6 +29,12 @@ def test_render_groups_by_track_with_flags_and_tally() -> None:
     assert text.endswith("Filtered out 9: 7 senior title, 2 posted by an agency")
 
 
+def test_render_caps_one_company() -> None:
+    rows = [row(i, "Big", f"Engineer {i}", "fde") for i in range(5)] + [row(9, "Small", "FDE", "fde")]
+    text = digest.render(Batch(rows, Counter(), [r.id for r in rows]))
+    assert text.count("• ") == 4 and "… and 2 more at Big" in text and "(6)" in text
+
+
 def test_render_empty() -> None:
     assert "no new jobs" in digest.render(Batch([], Counter(), []))
 

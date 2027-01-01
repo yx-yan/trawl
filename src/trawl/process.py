@@ -83,6 +83,7 @@ def process(store: Store, criteria: Criteria, http: httpx.Client, client: Client
 
     # 2. details for boards whose lists have no descriptions (MyCareersFuture, Workday, SmartRecruiters)
     bare = [p for p in left if p.source in DESCRIBE and not p.description]
+    bare.sort(key=lambda p: p.source == "workday")  # slow, and may refuse: it must not hold up the rest
     for p, result in _parallel(lambda p: DESCRIBE[p.source](http, p.external_id, p.facts), bare):
         if isinstance(result, Exception):
             stats.failed.append(f"{p.company}: {p.title}: detail: {result}")

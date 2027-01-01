@@ -60,6 +60,8 @@ class Verdict:
 
 def prefilter(title: str, facts: dict, c: Criteria) -> list[str]:
     """Reasons to reject from the title and board facts alone; empty means ask the model."""
+    if facts.get("job_page") is False:  # a careers-page link that wasn't a job (connectors/site.py)
+        return ["not a job page"]
     reasons = []
     if m := SENIOR_TITLE.search(title):
         reasons.append(f"senior title ({m.group(0)})")

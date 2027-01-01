@@ -97,6 +97,18 @@ ALTER TABLE postings
 ALTER TABLE postings
     ADD COLUMN IF NOT EXISTS requirements      JSONB,
     ADD COLUMN IF NOT EXISTS requirements_hash TEXT;
+-- Where each watched company lists its jobs (watch.py)
+CREATE TABLE IF NOT EXISTS companies (
+    key         TEXT PRIMARY KEY,  -- models.normalize_company
+    name        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT '',  -- a connector; empty when nowhere is readable
+    board       TEXT NOT NULL DEFAULT '',
+    website     TEXT NOT NULL DEFAULT '',
+    icon        TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    resolved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    intro       TEXT NOT NULL DEFAULT ''  -- one line on what it does (openings.py)
+);
 INSERT INTO stages (posting_id, stage, at, note, by_trawl)
     SELECT posting_id, 'applied', submitted_at, '', true FROM applications a
     WHERE status = 'submitted' AND submitted_at IS NOT NULL
@@ -286,7 +298,7 @@ class Store:
         rows = self.conn.execute(
             """
             SELECT id, company, title, description, match FROM postings
-            WHERE eligible AND description <> '' AND last_seen > now() - interval '3 days'
+            WHERE eligible AND source <> 'mcf' AND description <> '' AND last_seen > now() - interval '3 days'
               AND requirements_hash IS DISTINCT FROM %s
             """,
             (resume_hash,),
@@ -307,11 +319,11 @@ class Store:
                 SELECT DISTINCT ON (fingerprint) id, company, title, description, match, source,
                        external_id, url, facts
                 FROM postings p
-                WHERE eligible AND (match->>'score')::int >= %s
+                WHERE eligible AND source <> 'mcf' AND (match->>'score')::int >= %s
                   AND (digested_at IS NULL OR resurface)
                   AND NOT EXISTS (SELECT 1 FROM applications a
                                   WHERE a.posting_id = p.id AND a.source_hash = %s)
-                ORDER BY fingerprint, (source = 'mcf'), first_seen
+                ORDER BY fingerprint, first_seen
             ) t ORDER BY (match->>'score')::int DESC, id LIMIT %s
             """,
             (min_score, source_hash, limit),
@@ -409,6 +421,55 @@ class Store:
                ORDER BY (match->>'score')::int DESC NULLS LAST""", (source, days)).fetchall()
         return [r["id"] for r in rows]
 
+    def hiring_companies(self, days: int = 60) -> list[dict]:
+        """Companies MyCareersFuture showed hiring for suitable work lately, with the best such job."""
+        return self.conn.execute(
+            """SELECT DISTINCT ON (company) company, external_id, title FROM postings
+               WHERE source = 'mcf' AND eligible AND last_seen > now() - make_interval(days => %s)
+               ORDER BY company, (match->>'score')::int DESC NULLS LAST, last_seen DESC""",
+            (days,)).fetchall()
+
+    def companies(self, keys: list[str]) -> list[dict]:
+        return self.conn.execute("SELECT * FROM companies WHERE key = ANY(%s) ORDER BY lower(name)",
+                                 (keys,)).fetchall()
+
+    def companies_due(self, keys: list[str]) -> set[str]:
+        """Those to look up: new, found two weeks ago, or not readable when looked at three days ago."""
+        fresh = self.conn.execute(
+            """SELECT key FROM companies WHERE key = ANY(%s) AND resolved_at > now() -
+                   CASE WHEN kind <> '' AND note = '' THEN interval '14 days' ELSE interval '3 days' END""",
+            (keys,)).fetchall()
+        return set(keys) - {r["key"] for r in fresh}
+
+    def save_company(self, key: str, name: str, place: Any) -> None:
+        self.conn.execute(
+            """INSERT INTO companies (key, name, kind, board, website, icon, note)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (key) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind,
+                   board = EXCLUDED.board, website = EXCLUDED.website, icon = EXCLUDED.icon,
+                   note = EXCLUDED.note, resolved_at = now()""",
+            (key, name, place.kind, place.key, place.website, place.icon, place.note))
+
+    def save_intro(self, key: str, name: str, intro: str) -> None:
+        self.conn.execute(
+            """INSERT INTO companies (key, name, intro, resolved_at) VALUES (%s, %s, %s, 'epoch')
+               ON CONFLICT (key) DO UPDATE SET intro = EXCLUDED.intro""", (key, name, intro))
+
+    def openings(self, min_score: int) -> list[dict]:
+        """Open jobs that fit, on the employer's own site, with nothing recorded for them yet."""
+        return self.conn.execute(
+            """SELECT * FROM (
+                   SELECT DISTINCT ON (p.fingerprint) p.id, p.source, p.company, p.title, p.url, p.location,
+                          p.description, p.flags, p.facts, (p.match->>'score')::int AS score,
+                          p.match->'gaps' AS gaps, p.first_seen
+                   FROM postings p
+                   WHERE p.eligible AND p.source <> 'mcf' AND p.last_seen > now() - interval '3 days'
+                     AND (p.match->>'score')::int >= %s
+                     AND NOT EXISTS (SELECT 1 FROM stages s JOIN postings o ON o.id = s.posting_id
+                                     WHERE o.fingerprint = p.fingerprint)
+                   ORDER BY p.fingerprint, p.first_seen
+               ) t ORDER BY score DESC, id""", (min_score,)).fetchall()
+
     def remove_stage(self, stage_id: int) -> bool:
         """Undo a stage the person recorded; one trawl recorded for a submission it made stays."""
         return self.conn.execute("DELETE FROM stages WHERE id = %s AND NOT by_trawl RETURNING id",
@@ -452,16 +513,18 @@ class Store:
 
     def undigested(self) -> Batch:
         """Eligible postings not yet sent, one per fingerprint, skipping jobs already sent from
-        another board; plus why the other newly decided postings were dropped."""
+        another board, and MyCareersFuture's, which only citizens and PRs can apply to; plus why
+        the other newly decided postings were dropped."""
         rows = self.conn.execute(
             """
             SELECT DISTINCT ON (fingerprint)
                    id, source, company, title, url, location, track, posted_at, flags, match
             FROM postings p
-            WHERE digested_at IS NULL AND eligible
+            WHERE digested_at IS NULL AND eligible AND source <> 'mcf'
               AND NOT EXISTS (SELECT 1 FROM postings d
-                              WHERE d.fingerprint = p.fingerprint AND d.digested_at IS NOT NULL)
-            ORDER BY fingerprint, (source = 'mcf'), first_seen
+                              WHERE d.fingerprint = p.fingerprint AND d.digested_at IS NOT NULL
+                                AND d.source <> 'mcf')
+            ORDER BY fingerprint, first_seen
             """
         ).fetchall()
         rejected = self.conn.execute(
@@ -473,7 +536,7 @@ class Store:
         resurfaced = self.conn.execute(
             """
             SELECT id, source, company, title, url, location, track, posted_at, flags, match
-            FROM postings WHERE resurface AND eligible AND digested_at IS NOT NULL
+            FROM postings WHERE resurface AND eligible AND digested_at IS NOT NULL AND source <> 'mcf'
             """
         ).fetchall()
         tally: Counter[str] = Counter()

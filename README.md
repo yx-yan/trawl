@@ -41,6 +41,9 @@ cp .env.example .env                     # add a Telegram bot token to get the d
 .venv/bin/trawl digest --dry-run         # print what the digest would send
 .venv/bin/trawl run                      # collect, process, digest: what the server's timer runs
 .venv/bin/trawl gaps                     # skills the jobs ask for that the résumé doesn't show
+.venv/bin/trawl watch                    # read the careers sites of companies that are hiring, and your own list
+.venv/bin/trawl watch --report           # where each company's jobs are read, and which to look at by hand
+.venv/bin/trawl openings                 # open jobs that fit, as JSON
 .venv/bin/trawl where                    # where else to apply for MyCareersFuture jobs (citizens and PRs only there)
 ```
 

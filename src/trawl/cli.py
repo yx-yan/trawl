@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from . import answer, digest
+from . import answer, digest, watch
 from . import profile as profiles
 from .config import HOME, Settings, Sources, load_dotenv
 from .connectors import CONNECTORS
@@ -171,6 +171,10 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--again", action="store_true", help="tailor again even if this résumé was already done")
     g = sub.add_parser("gaps", help="skills eligible jobs ask for that the résumé doesn't show")
     g.add_argument("--send", action="store_true", help="send to Telegram instead of printing")
+    o = sub.add_parser("openings", help="open jobs that fit, on employers' own sites, as JSON")
+    o.add_argument("--min-score", type=int, default=60)
+    wa = sub.add_parser("watch", help="read watched companies' own careers sites for jobs")
+    wa.add_argument("--report", action="store_true", help="show where each company's jobs are read instead")
     sub.add_parser("run", help="collect, process, then digest (what cron runs)")
     w = sub.add_parser("where", help="where else to apply for jobs MyCareersFuture won't take you for")
     w.add_argument("ids", nargs="*", type=int, help="posting ids (default: MCF jobs to look up)")
@@ -203,6 +207,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "where":
         where_command(store, args.ids)
         return
+    if args.command == "openings":
+        from .openings import openings
+
+        print(json.dumps(openings(store, args.min_score, new_client, settings.language), ensure_ascii=False))
+        return
+    if args.command == "watch" and args.report:
+        print(watch.report(store, watch.load_list(settings.watch_path)))
+        return
     criteria = Criteria.load(settings.criteria_path)
     if not settings.criteria_path.is_file():
         print(f"no criteria at {settings.criteria_path} (TRAWL_CRITERIA): using neutral defaults; "
@@ -211,6 +223,10 @@ def main(argv: list[str] | None = None) -> None:
         if args.command in ("collect", "run"):
             new = collect(store, Sources.load(settings.sources_path), http)
             print(f"{new} new postings")
+        if args.command in ("watch", "run"):  # after `collect`, which says who is hiring
+            with watch.client() as sites:
+                watch.collect(store, Sources.load(settings.sources_path), sites,
+                              watch.load_list(settings.watch_path))
         if args.command in ("process", "run"):
             if getattr(args, "reread", False):
                 store.forget_job_facts()

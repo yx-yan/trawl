@@ -30,8 +30,18 @@ boards = ["nvidia.wd5/NVIDIAExternalCareerSite", "salesforce.wd12/External_Caree
 # The company's identifier in jobs.smartrecruiters.com/<key>; only its Singapore postings are read.
 boards = ["Grab", "ServiceNow", "Wise", "DeliveryHero", "BoschGroup"]
 
+[bytedance]
+# TikTok's and ByteDance's own careers sites, Singapore jobs only.
+boards = ["tiktok", "bytedance"]
+
+[amazon]
+# amazon.jobs by country (AWS included).
+boards = ["SGP"]
+
 [mcf]
-# MyCareersFuture (Singapore): search queries rather than companies.
+# MyCareersFuture (Singapore): search queries rather than companies. Only citizens and PRs can apply
+# there, so its jobs are never shown: they say which companies are hiring, and watch.py then looks
+# for openings on those companies' own sites.
 # FDE titles first, then the junior roles that can lead to it.
 boards = ["forward deployed engineer", "applied ai engineer", "ai solutions engineer",
           "solutions engineer", "deployment engineer", "ai engineer", "genai engineer",
