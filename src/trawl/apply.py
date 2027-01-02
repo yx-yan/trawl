@@ -159,9 +159,14 @@ def _approve_and_submit(store: Store, posting_id: int, source_hash: str, page, b
 
 def _submitted(store: Store, posting_id: int, source_hash: str, page, folder: Path,  # noqa: ANN001
                say: Callable[[str], None], *, confirmed_by: str, via: str = "trawl") -> str:
-    shot = _screenshot(page, folder, "submitted")
+    # recorded first: a picture that fails must not leave a sent application open to sending again
     store.mark_submitted(posting_id, source_hash)
-    store.log(posting_id, "submitted", confirmed_by=confirmed_by, via=via, screenshot=str(shot))
+    try:
+        shot = str(_screenshot(page, folder, "submitted"))
+    except Exception as e:  # noqa: BLE001 - the browser closed, or the disk is full
+        shot = None
+        say(f"No screenshot of the confirmation ({type(e).__name__}).")
+    store.log(posting_id, "submitted", confirmed_by=confirmed_by, via=via, screenshot=shot)
     say(f"Submitted{' (in the browser)' if via != 'trawl' else ''}. Screenshots in {folder}")
     return "submitted"
 

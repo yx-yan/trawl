@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime
 
 import httpx
+import pytest
 from conftest import FakeClient, job_facts
 
 from trawl import digest
@@ -143,3 +144,26 @@ def test_reread_other_takes_only_jobs_dropped_for_their_track(store, board_http)
     wants_ai = Criteria(include_in_house_ai=True)
     process(store, wants_ai, board_http, FakeClient(job_facts(track="ai", min_years=5)))
     assert store.forget_other_tracks() == 0  # read again, and now dropped for another reason
+
+
+def test_a_telegram_error_never_shows_the_token() -> None:
+    http = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(400)))
+    for send in (lambda: digest.send_telegram("hi", "SECRET", "1", http),
+                 lambda: digest.send_document("r.pdf", b"x", "c", "SECRET", "1", http)):
+        with pytest.raises(httpx.HTTPStatusError) as e:
+            send()
+        assert "SECRET" not in str(e.value) and "400" in str(e.value)
+
+
+def test_collect_survives_a_malformed_board(board_http: httpx.Client,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from trawl import cli
+
+    def broken(_http, _key):  # noqa: ANN001, ANN202
+        raise AttributeError("'NoneType' object has no attribute 'strip'")  # a null title
+
+    monkeypatch.setitem(cli.CONNECTORS, "greenhouse", broken)
+    sources = Sources(locations=["Singapore"], boards={"greenhouse": ["x"], "lever": ["palantir"]})
+    assert cli.collect(SimpleNamespace(upsert=len), sources, board_http) == 1

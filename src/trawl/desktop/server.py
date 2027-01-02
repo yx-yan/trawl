@@ -9,9 +9,10 @@ the page follows (`tasks.py`).
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -22,6 +23,7 @@ from . import queries
 from .tasks import Busy, Task, Tasks
 
 STATIC = Path(__file__).parent / "static"
+LOCAL = ("127.0.0.1", "localhost")
 
 
 class NewStage(BaseModel):
@@ -47,6 +49,15 @@ def create_app(store: Store, settings: Settings | None = None, tasks: Tasks | No
     conn = store.conn
     settings = settings or Settings.from_env()
     tasks = tasks or Tasks()
+
+    @app.middleware("http")
+    async def own_page_only(request: Request, call_next) -> Response:  # noqa: ANN001
+        """Any site open in a browser on this Mac can send requests here. Refuse another site's page,
+        and a name that was pointed at 127.0.0.1 (DNS rebinding)."""
+        host, origin = request.headers.get("host", ""), request.headers.get("origin")
+        if urlsplit(f"//{host}").hostname not in LOCAL or (origin and origin != f"http://{host}"):
+            return PlainTextResponse("trawl answers its own page only", 403)
+        return await call_next(request)
 
     @app.get("/api/jobs")
     def jobs() -> list[dict]:

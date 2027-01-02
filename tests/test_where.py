@@ -113,7 +113,7 @@ def test_find_keeps_the_leads_and_the_app_shows_them(store, boards: dict,  # noq
     store.conn.execute("UPDATE postings SET eligible = true")
     assert store.without_leads() == [pid]
     monkeypatch.setattr(where, "client", lambda: site_http(careers=True))
-    client = TestClient(create_app(store))
+    client = TestClient(create_app(store), base_url="http://127.0.0.1")
     leads = client.post(f"/api/jobs/{pid}/leads").json()["leads"]
     assert [lead["kind"] for lead in leads] == ["careers", "website", "search", "search"]
     job = client.get(f"/api/jobs/{pid}").json()
@@ -122,3 +122,17 @@ def test_find_keeps_the_leads_and_the_app_shows_them(store, boards: dict,  # noq
     client.post(f"/api/jobs/{pid}/stages", json={"stage": "applied", "note": ""})
     assert client.get("/api/jobs").json()[0]["has_leads"] is True
     assert store.without_leads() == []
+
+
+@pytest.mark.parametrize("target", ["http://127.0.0.1:8000/", "http://169.254.169.254/latest"])
+def test_a_careers_page_never_leads_to_a_private_address(target: str) -> None:
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        return httpx.Response(302, headers={"location": target})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        assert where.careers_page(http, "https://example.com") is None
+        assert where.careers_page(http, target) is None
+    assert set(asked) == {"example.com"}

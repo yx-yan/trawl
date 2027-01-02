@@ -594,3 +594,23 @@ def test_apply_skips_a_form_that_requires_a_gpa() -> None:
     gpa = ans("gpa", "What is your GPA?", "needs_you", note="not in your profile: gpa", type_="number")
     with pytest.raises(ApplyError, match="requires a GPA"):
         run(FakeStore(app=FakeApp(answers=[gpa])), Settings(), 7, PROFILE)  # type: ignore[arg-type]
+
+
+def test_a_failed_confirmation_screenshot_still_records_the_submission(tmp_path: Path) -> None:
+    from trawl import apply
+
+    class Page:
+        def screenshot(self, **_: object) -> None:
+            raise RuntimeError("browser closed")
+
+    calls: list = []
+
+    class Recorder:
+        def mark_submitted(self, *args: object) -> None:
+            calls.append(("marked", *args))
+
+        def log(self, _pid: int, event: str, **detail: object) -> None:
+            calls.append((event, detail["screenshot"]))
+
+    got = apply._submitted(Recorder(), 7, "h", Page(), tmp_path, lambda _: None, confirmed_by="page")
+    assert got == "submitted" and calls == [("marked", 7, "h"), ("submitted", None)]

@@ -99,7 +99,7 @@ def test_the_app_compares_on_demand(store, monkeypatch, tmp_path) -> None:  # no
     monkeypatch.setenv("TRAWL_RESUME", str(resume))
     monkeypatch.setattr(extract, "new_client", lambda: FakeClient(
         comparisons=[{"requirements": [req("Python", "You write Python", "have", "Python")]}]))
-    client = TestClient(create_app(store))
+    client = TestClient(create_app(store), base_url="http://127.0.0.1")
     assert client.get(f"/api/jobs/{ids['1']}").json()["requirements"] is None
     assert client.post(f"/api/jobs/{ids['1']}/requirements").is_success
     assert client.get(f"/api/jobs/{ids['1']}").json()["requirements"][0]["status"] == "have"

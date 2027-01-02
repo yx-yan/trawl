@@ -34,7 +34,7 @@ def seed(store: Store) -> dict[str, int]:
 
 @pytest.fixture
 def client(store) -> TestClient:  # noqa: ANN001
-    return TestClient(create_app(store))
+    return TestClient(create_app(store), base_url="http://127.0.0.1")
 
 
 def test_jobs_show_each_job_once_with_its_status(store, client: TestClient) -> None:  # noqa: ANN001
@@ -172,7 +172,7 @@ def test_apply_through_the_api(store, monkeypatch: pytest.MonkeyPatch) -> None: 
 
     monkeypatch.setattr(server, "apply_work", fake_apply)
     tasks = Tasks()
-    client = TestClient(create_app(store, tasks=tasks))
+    client = TestClient(create_app(store, tasks=tasks), base_url="http://127.0.0.1")
     t = client.post(f"/api/jobs/{ids['ashby']}/apply", json={"submit": True}).json()
     wait(tasks, t["id"], "waiting")
     assert client.get(f"/api/jobs/{ids['ashby']}").json()["task"] == t["id"]
@@ -195,7 +195,7 @@ def test_preparing_with_chosen_projects(store, monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(server, "prepare_work", fake_prepare)
     tasks = Tasks()
-    client = TestClient(create_app(store, tasks=tasks))
+    client = TestClient(create_app(store, tasks=tasks), base_url="http://127.0.0.1")
     t = client.post(f"/api/jobs/{ids['lever']}/prepare", json={"again": True, "projects": ["A"]}).json()
     wait(tasks, t["id"], "done")
     assert seen == [(ids["lever"], True, ["A"])]
@@ -213,7 +213,37 @@ def test_projects_to_choose_from(store, monkeypatch: pytest.MonkeyPatch, tmp_pat
                                         '[[project.bullet]]\nlatex = "x"\n')
     monkeypatch.setenv("TRAWL_RESUME", str(tmp_path / "r.tex"))
     settings = Settings(bank_path=tmp_path / "bank.toml")
-    got = TestClient(create_app(store, settings)).get("/api/projects").json()
+    got = TestClient(create_app(store, settings), base_url="http://127.0.0.1").get("/api/projects").json()
     assert got["most"] == 3 and [p["title"] for p in got["projects"] if p["spare"]] == ["Alpha"]
     (tmp_path / "r.tex").unlink()
-    assert TestClient(create_app(store, settings)).get("/api/projects").json()["projects"] == []
+    client = TestClient(create_app(store, settings), base_url="http://127.0.0.1")
+    assert client.get("/api/projects").json()["projects"] == []
+
+
+@pytest.mark.parametrize(("headers", "status"), [
+    ({}, 200),
+    ({"Origin": "http://127.0.0.1:8123"}, 200),
+    ({"Origin": "https://evil.example"}, 403),
+    ({"Origin": "null"}, 403),
+    ({"Host": "evil.example:8123"}, 403),  # a name pointed at 127.0.0.1
+])
+def test_only_the_apps_own_page_gets_an_answer(headers: dict, status: int) -> None:
+    from types import SimpleNamespace
+
+    from trawl.config import Settings
+
+    app = create_app(SimpleNamespace(conn=None), Settings(), Tasks())
+    client = TestClient(app, base_url="http://127.0.0.1:8123")
+    assert client.get("/", headers=headers).status_code == status
+    reply = client.post("/api/tasks/1/reply", json={"reply": "submit"}, headers=headers)
+    assert reply.status_code == (409 if status == 200 else 403)  # 409: reached, no such task
+
+
+def test_a_live_copy_shows_before_an_older_closed_one(store, client: TestClient) -> None:  # noqa: ANN001
+    store.upsert([Posting(source, "9", "Example", "Forward Deployed Engineer", f"https://{source}/9",
+                          "Singapore", None) for source in ("greenhouse", "ashby")])
+    store.conn.execute("UPDATE postings SET eligible = true")
+    store.conn.execute("UPDATE postings SET first_seen = now() - interval '30 days', "
+                       "last_seen = now() - interval '10 days' WHERE source = 'greenhouse'")
+    [job] = client.get("/api/jobs").json()
+    assert (job["source"], job["open"]) == ("ashby", True)
