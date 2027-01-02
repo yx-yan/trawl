@@ -21,7 +21,7 @@ from urllib.parse import quote_plus, urlsplit
 
 import httpx
 
-from .connectors import CONNECTORS, mcf
+from .connectors import CONNECTORS, mcf, site
 from .models import Posting, normalize, normalize_company
 from .store import Store
 
@@ -105,7 +105,7 @@ def careers_page(http: httpx.Client, website: str) -> str | None:
     for path in ("careers", "jobs", "career"):
         url = f"{website.rstrip('/')}/{path}"
         try:
-            resp = http.get(url, follow_redirects=True)
+            resp = site.get(http, url)  # the address is an employer's: public hosts only
         except httpx.HTTPError:
             continue
         if resp.status_code == 200 and "text/html" in resp.headers.get("content-type", ""):

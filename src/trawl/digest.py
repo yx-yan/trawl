@@ -87,12 +87,19 @@ def split(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
     return parts
 
 
+def _check(resp: httpx.Response) -> None:
+    """Raise on an error without the URL, which holds the bot's token and would end up in the log."""
+    if resp.is_error:
+        raise httpx.HTTPStatusError(f"Telegram answered {resp.status_code}", request=resp.request,
+                                    response=resp)
+
+
 def send_telegram(text: str, token: str, chat_id: str, http: httpx.Client | None = None) -> None:
     http = http or httpx.Client(timeout=30)
     for part in split(text):
         resp = http.post(f"https://api.telegram.org/bot{token}/sendMessage",
                          json={"chat_id": chat_id, "text": part, "disable_web_page_preview": True})
-        resp.raise_for_status()
+        _check(resp)
 
 
 def send_document(name: str, data: bytes, caption_text: str, token: str, chat_id: str,
@@ -101,4 +108,4 @@ def send_document(name: str, data: bytes, caption_text: str, token: str, chat_id
     resp = http.post(f"https://api.telegram.org/bot{token}/sendDocument",
                      data={"chat_id": chat_id, "caption": caption_text},
                      files={"document": (name, data, "application/pdf")})
-    resp.raise_for_status()
+    _check(resp)

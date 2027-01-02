@@ -92,3 +92,8 @@ def test_scores_eligible_jobs_once_per_resume_and_resurfaces_big_rises(store, bo
     store.mark_digested(batch)
     assert store.undigested().resurfaced == []
     assert store.gap_counts() == [("typescript", 1, 1)]
+
+
+def test_a_commented_out_section_above_the_header_keeps_contact_details_out() -> None:
+    tex = TEX.replace(r"\begin{document}", "\\begin{document}\n% \\section{Old}", 1)
+    assert resume_text(tex) == resume_text(TEX)

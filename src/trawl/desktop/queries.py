@@ -32,7 +32,8 @@ LEFT JOIN LATERAL (SELECT status, created_at FROM applications WHERE posting_id 
 LEFT JOIN LATERAL (SELECT stage, at FROM stages WHERE posting_id = p.id
                    ORDER BY at DESC, id DESC LIMIT 1) st ON true
 WHERE (p.eligible AND p.source <> 'mcf') OR st.stage IS NOT NULL
-ORDER BY p.fingerprint, (st.stage IS NULL), (a.status IS NULL), (p.source = 'mcf'), p.first_seen
+ORDER BY p.fingerprint, (st.stage IS NULL), (a.status IS NULL), (p.source = 'mcf'),
+         (p.last_seen <= now() - interval '{OPEN_DAYS} days'), p.first_seen
 """
 
 

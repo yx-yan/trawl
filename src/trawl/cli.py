@@ -37,7 +37,7 @@ def collect(store: Store, sources: Sources, http: httpx.Client) -> int:
         for key in keys:
             try:
                 postings: list[Posting] = fetch(http, key)
-            except (httpx.HTTPError, KeyError, ValueError) as e:
+            except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError) as e:  # or odd data
                 print(f"  {name}/{key}: failed: {e}", file=sys.stderr)
                 continue
             wanted = [p for p in postings if sources.wants(p.location)]

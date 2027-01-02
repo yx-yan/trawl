@@ -63,9 +63,9 @@ def resume_text(tex: str) -> str:
     contact details to judge fit, so they never leave the machine.
     """
     body = tex.split(r"\begin{document}", 1)[-1]
+    body = re.sub(r"(?<!\\)%.*", "", body)  # comments first: one may hold an old \section
     if (first := body.find(r"\section")) != -1:
         body = body[first:]
-    body = re.sub(r"(?<!\\)%.*", "", body)  # comments, including TODO notes
     body = re.sub(r"\\href\{[^}]*\}\{([^}]*)\}", r"\1", body)
     body = re.sub(r"\\entry\{([^}]*)\}\{([^}]*)\}", r"\1 (\2)", body)
     body = re.sub(r"\\section\{([^}]*)\}", r"\n## \1\n", body)
